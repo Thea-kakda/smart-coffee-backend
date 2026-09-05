@@ -1,0 +1,3 @@
+app:
+  cart:
+    expiration-poll-ms: 60000

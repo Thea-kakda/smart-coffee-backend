@@ -1,0 +1,6 @@
+app:
+  security:
+    jwt:
+      secret: ${JWT_HMAC_SECRET_BASE64}
+      access-token-minutes: 15
+      refresh-token-days: 30

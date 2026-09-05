@@ -1,0 +1,3 @@
+app:
+  payment:
+    expiration-poll-ms: 60000

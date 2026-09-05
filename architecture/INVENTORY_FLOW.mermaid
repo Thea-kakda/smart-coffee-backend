@@ -1,0 +1,75 @@
+sequenceDiagram
+    autonumber
+    participant Order as Ordering Module
+    participant Recipe as Recipe Module
+    participant Inventory as Inventory Module
+    participant DB as PostgreSQL
+    participant Outbox as Outbox Relay
+    participant MQ as RabbitMQ
+    participant Analytics as Analytics Consumer
+
+    Order->>Recipe: Calculate ingredient demand from order snapshots
+    Recipe-->>Order: Ingredient quantities and recipe version
+    Order->>Inventory: Reserve(storeId, orderId, demand)
+
+    Note over Inventory,DB: Begin local transaction
+    Inventory->>DB: Find existing reservation by orderId
+    alt Existing RESERVED reservation
+        DB-->>Inventory: Return original reservation
+        Inventory-->>Order: Idempotent success
+    else Existing terminal reservation
+        DB-->>Inventory: Return terminal state
+        Inventory-->>Order: Conflict or original result
+    else New reservation
+        Inventory->>DB: Sort ingredient IDs deterministically
+        loop Each ingredient
+            Inventory->>DB: Atomic conditional reserved_stock increment
+            alt Updated row count is 0
+                DB-->>Inventory: Insufficient available stock
+                Note over Inventory,DB: Roll back all ingredient changes
+                Inventory-->>Order: Reservation failed
+            else Row updated
+                DB-->>Inventory: Ingredient reserved
+            end
+        end
+        Inventory->>DB: Insert reservation and reservation lines
+        Inventory->>DB: Insert InventoryReserved.v1 into outbox
+        Note over Inventory,DB: Commit transaction
+        Inventory-->>Order: Reservation ID
+    end
+
+    Order->>Inventory: Consume(reservationId) when preparation begins
+    Inventory->>DB: Lock reservation
+    alt Reservation is RESERVED
+        Inventory->>DB: Decrease current_stock and reserved_stock
+        Inventory->>DB: Insert immutable SALE_CONSUMPTION ledger lines
+        Inventory->>DB: Mark reservation CONSUMED
+        Inventory->>DB: Insert InventoryConsumed.v1 into outbox
+        DB-->>Inventory: Commit
+    else Reservation already CONSUMED
+        Inventory-->>Order: Idempotent success
+    else Reservation not consumable
+        Inventory-->>Order: 409 Invalid reservation state
+    end
+
+    opt Order cancelled before preparation
+        Order->>Inventory: Release(reservationId)
+        Inventory->>DB: Lock reservation
+        alt Reservation is RESERVED
+            Inventory->>DB: Decrease reserved_stock only
+            Inventory->>DB: Mark reservation RELEASED
+            Inventory->>DB: Insert InventoryReleased.v1 into outbox
+            DB-->>Inventory: Commit
+        else Reservation already RELEASED
+            Inventory-->>Order: Idempotent success
+        else Reservation already CONSUMED
+            Inventory-->>Order: No automatic return; require waste or adjustment decision
+        end
+    end
+
+    Outbox->>MQ: Publish inventory events
+    MQ->>Analytics: Deliver event
+    Analytics->>DB: Deduplicate with consumer inbox and update projection
+
+    Note over Inventory,DB: Available stock equals current_stock minus reserved_stock
+    Note over Inventory,DB: Stock ledger rows are append-only and are not edited or deleted

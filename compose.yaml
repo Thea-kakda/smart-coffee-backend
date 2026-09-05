@@ -1,0 +1,18 @@
+services:
+  postgres:
+    image: 'postgres:18' # កំណត់យក PostgreSQL 18 ចំៗ (ជំនួសឱ្យ latest)
+    environment:
+      - 'POSTGRES_DB=mydatabase'
+      - 'POSTGRES_PASSWORD=secret'
+      - 'POSTGRES_USER=myuser'
+    labels:
+      - "org.springframework.boot.service-connection=postgres" # ជំនួយឱ្យ Spring Boot ភ្ជាប់ស្វ័យប្រវត្ត
+    ports:
+      - '5432:5432' # កំណត់ម៉ាប Port ឱ្យច្បាស់លាស់ ងាយស្រួលចូលមើលពីក្រៅ (ឧ. DBeaver)
+
+  redis:
+    image: 'redis/redis-stack:latest'
+    labels:
+      - "org.springframework.boot.service-connection=redis"
+    ports:
+      - '6379:6379'

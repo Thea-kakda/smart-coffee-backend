@@ -1,0 +1,3 @@
+app:
+  inventory:
+    expiration-poll-ms: 60000

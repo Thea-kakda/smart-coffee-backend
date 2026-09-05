@@ -1,0 +1,4 @@
+app:
+  notification:
+    queue: smartcoffee.notification
+    poll-ms: 2000

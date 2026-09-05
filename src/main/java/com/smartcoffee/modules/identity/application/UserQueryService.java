@@ -1,0 +1,3 @@
+package com.smartcoffee.modules.identity.application;
+import com.smartcoffee.common.exception.ResourceNotFoundException; import com.smartcoffee.modules.identity.api.UserResponse; import com.smartcoffee.modules.identity.persistence.UserRepository; import java.util.UUID; import org.springframework.stereotype.Service; import org.springframework.transaction.annotation.Transactional;
+@Service public class UserQueryService { private final UserRepository users; public UserQueryService(UserRepository users){this.users=users;} @Transactional(readOnly=true) public UserResponse me(UUID id){var u=users.findById(id).orElseThrow(()->new ResourceNotFoundException("User not found"));return new UserResponse(u.id(),u.fullName(),u.email(),u.preferredLanguage(),u.status().name());} }
